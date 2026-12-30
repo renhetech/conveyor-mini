@@ -1,7 +1,10 @@
+import './app/styles.css';
+import { mountGame } from './app/controller';
+
 const app = document.getElementById('app');
 
 if (!app) {
   throw new Error('Missing #app root element');
 }
 
-app.textContent = '发条工坊 · Conveyor Mini';
+mountGame(app);
