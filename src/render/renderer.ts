@@ -19,7 +19,7 @@ import type {
   SimState,
   ToolKind,
 } from '../sim/types';
-import { getPaperPattern } from './textures';
+import { getPaperPattern, type OffscreenCanvasFactory } from './textures';
 import {
   getItemColorHex,
   getItemHighlightHex,
@@ -71,8 +71,16 @@ export interface RenderParams {
   tickDurationSec?: number;
 }
 
+export interface RendererOptions {
+  width?: number;
+  height?: number;
+  pixelRatio?: number;
+  canvasFactory?: OffscreenCanvasFactory;
+}
+
 export interface Renderer {
   resize(): LayoutMetrics;
+  setViewport?(width: number, height: number, pixelRatio?: number): LayoutMetrics;
   getLayout(): LayoutMetrics;
   triggerEvents(events: SimEvent[], state: SimState): void;
   triggerPlacementFeedback(x: number, y: number, kind: 'place' | 'rotate' | 'delete'): void;
@@ -699,8 +707,12 @@ function drawItemGlyphCanvas(
 // Renderer Factory
 // ============================================================================
 
-export function createRenderer(canvas: HTMLCanvasElement): Renderer {
+export function createRenderer(canvas: HTMLCanvasElement, options?: RendererOptions): Renderer {
   const ctx = canvas.getContext('2d');
+  const canvasFactory = options?.canvasFactory;
+  let overrideW = options?.width;
+  let overrideH = options?.height;
+  let overrideDpr = options?.pixelRatio;
   let cssW = 1;
   let cssH = 1;
   let dpr = 1;
@@ -715,10 +727,19 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   const cellAnims = new Map<string, CellAnim>();
 
   function resize(): LayoutMetrics {
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.max(1, rect.width || window.innerWidth || 800);
-    const h = Math.max(1, rect.height || window.innerHeight || 600);
-    const nextDpr = Math.min(2.5, Math.max(1, window.devicePixelRatio || 1));
+    const rect =
+      typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 800;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 600;
+    const winDpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
+
+    const rawW = overrideW ?? (rect?.width || winW || 800);
+    const rawH = overrideH ?? (rect?.height || winH || 600);
+    const rawDpr = overrideDpr ?? (winDpr || 1);
+
+    const w = Math.max(1, rawW);
+    const h = Math.max(1, rawH);
+    const nextDpr = Math.min(2.5, Math.max(1, rawDpr));
 
     if (w !== cssW || h !== cssH || nextDpr !== dpr || canvas.width !== Math.round(w * nextDpr)) {
       cssW = w;
@@ -728,6 +749,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       canvas.height = Math.round(h * nextDpr);
     }
     return layout;
+  }
+
+  function setViewport(width: number, height: number, pixelRatio?: number): LayoutMetrics {
+    overrideW = width;
+    overrideH = height;
+    if (pixelRatio !== undefined) {
+      overrideDpr = pixelRatio;
+    }
+    return resize();
   }
 
   function clearEffects(): void {
@@ -1057,7 +1087,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     c.fillStyle = palette.bgPaper;
     c.fillRect(0, 0, cssW, cssH);
 
-    const pattern = getPaperPattern(c, theme);
+    const pattern = getPaperPattern(c, theme, canvasFactory);
     if (pattern) {
       c.save();
       c.fillStyle = pattern;
@@ -2802,6 +2832,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   return {
     resize,
+    setViewport,
     getLayout: () => layout,
     triggerEvents,
     triggerPlacementFeedback,

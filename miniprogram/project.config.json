@@ -1,0 +1,22 @@
+{
+  "description": "发条工坊 Conveyor Mini — 原生微信小程序",
+  "appid": "touristappid",
+  "compileType": "miniprogram",
+  "projectname": "conveyor-mini",
+  "libVersion": "3.4.0",
+  "setting": {
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "uglifyFileName": false,
+    "enhance": true,
+    "urlCheck": true,
+    "coverView": true,
+    "showShadowRootInWxmlPanel": true,
+    "packNpmManually": false,
+    "enableEngineNative": false,
+    "minifyWXSS": true,
+    "minifyWXML": true
+  },
+  "condition": {}
+}

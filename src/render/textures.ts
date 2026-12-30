@@ -3,6 +3,8 @@ import { getThemePalette, type ThemeName } from './themes';
 const TILE_SIZE = 160;
 const tileCache = new Map<ThemeName, HTMLCanvasElement>();
 
+export type OffscreenCanvasFactory = (width: number, height: number) => HTMLCanvasElement | null;
+
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -18,13 +20,25 @@ function mulberry32(seed: number): () => number {
  * Generates a seamless 160x160 procedural cotton-paper / cyanotype grain tile.
  * Pure local canvas generation with zero external assets, cached per theme.
  */
-export function getPaperTextureTile(theme: ThemeName): HTMLCanvasElement | null {
-  if (typeof document === 'undefined') return null;
-
+export function getPaperTextureTile(
+  theme: ThemeName,
+  canvasFactory?: OffscreenCanvasFactory,
+): HTMLCanvasElement | null {
   const cached = tileCache.get(theme);
   if (cached) return cached;
 
-  const canvas = document.createElement('canvas');
+  let canvas: HTMLCanvasElement | null = null;
+  if (canvasFactory) {
+    try {
+      canvas = canvasFactory(TILE_SIZE, TILE_SIZE);
+    } catch {
+      canvas = null;
+    }
+  } else if (typeof document !== 'undefined') {
+    canvas = document.createElement('canvas');
+  }
+  if (!canvas) return null;
+
   canvas.width = TILE_SIZE;
   canvas.height = TILE_SIZE;
   const ctx = canvas.getContext('2d');
@@ -88,8 +102,14 @@ export function getPaperTextureTile(theme: ThemeName): HTMLCanvasElement | null 
 export function getPaperPattern(
   ctx: CanvasRenderingContext2D,
   theme: ThemeName,
+  canvasFactory?: OffscreenCanvasFactory,
 ): CanvasPattern | null {
-  const tile = getPaperTextureTile(theme);
+  if (typeof ctx.createPattern !== 'function') return null;
+  const tile = getPaperTextureTile(theme, canvasFactory);
   if (!tile) return null;
-  return ctx.createPattern(tile, 'repeat');
+  try {
+    return ctx.createPattern(tile, 'repeat');
+  } catch {
+    return null;
+  }
 }
