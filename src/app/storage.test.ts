@@ -184,4 +184,25 @@ describe('app/storage', () => {
     expect(loadLayout('lv1', store)).toBeNull();
     expect(loadLayout('lv2', store)).toEqual(lv2Layout);
   });
+
+  it('strips tampered locked flags from saved player layouts', () => {
+    const store = createMemoryStorage();
+    store.setItem(
+      STORAGE_KEYS.layouts,
+      JSON.stringify({
+        lv1: [
+          { x: 2, y: 2, kind: 'belt', dir: 'E', locked: true },
+          { x: 3, y: 2, kind: 'belt', dir: 'S', locked: false },
+        ],
+      }),
+    );
+
+    const loaded = loadLayout('lv1', store);
+    expect(loaded).toEqual([
+      { x: 2, y: 2, kind: 'belt', dir: 'E' },
+      { x: 3, y: 2, kind: 'belt', dir: 'S' },
+    ]);
+    expect(loaded?.[0].locked).toBeUndefined();
+    expect(loaded?.[1].locked).toBeUndefined();
+  });
 });

@@ -204,6 +204,10 @@ function cellKey(x: number, y: number): string {
   return `${x},${y}`;
 }
 
+function animKey(x: number, y: number, kind: CellAnim['kind']): string {
+  return `${x},${y}:${kind}`;
+}
+
 function dirAngle(dir: Direction): number {
   switch (dir) {
     case 'E':
@@ -735,7 +739,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   }
 
   function triggerPlacementFeedback(x: number, y: number, kind: 'place' | 'rotate' | 'delete'): void {
-    cellAnims.set(cellKey(x, y), {
+    const palette = getThemePalette(activeTheme);
+    cellAnims.set(animKey(x, y, kind), {
       startTime: lastTimeSec,
       duration: kind === 'rotate' ? 0.16 : 0.18,
       kind,
@@ -745,7 +750,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       y: y + 0.5,
       life: 0,
       maxLife: kind === 'delete' ? 0.28 : 0.34,
-      color: kind === 'delete' ? '#C84B31' : '#B8842E',
+      color: kind === 'delete' ? palette.accentVermilion : palette.accentBrass,
       startR: kind === 'delete' ? 0.44 : 0.18,
       endR: kind === 'delete' ? 0.08 : 0.72,
       lineWidth: kind === 'rotate' ? 1.6 : 1.9,
@@ -760,7 +765,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
       switch (ev.type) {
         case 'spawned': {
-          cellAnims.set(cellKey(ev.x, ev.y), {
+          cellAnims.set(animKey(ev.x, ev.y, 'emit'), {
             startTime: lastTimeSec,
             duration: 0.22,
             kind: 'emit',
@@ -769,7 +774,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
 
         case 'delivered': {
-          cellAnims.set(cellKey(ev.x, ev.y), {
+          cellAnims.set(animKey(ev.x, ev.y, 'accept'), {
             startTime: lastTimeSec,
             duration: 0.28,
             kind: 'accept',
@@ -816,7 +821,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
 
         case 'rejected': {
-          cellAnims.set(cellKey(ev.x, ev.y), {
+          cellAnims.set(animKey(ev.x, ev.y, 'reject'), {
             startTime: lastTimeSec,
             duration: 0.38,
             kind: 'reject',
@@ -835,7 +840,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
 
         case 'cut': {
-          cellAnims.set(cellKey(ev.x, ev.y), {
+          cellAnims.set(animKey(ev.x, ev.y, 'cut'), {
             startTime: lastTimeSec,
             duration: 0.24,
             kind: 'cut',
@@ -864,7 +869,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
         case 'painted': {
           const pColor = ev.color ?? ev.item?.color ?? 'teal';
-          cellAnims.set(cellKey(ev.x, ev.y), {
+          cellAnims.set(animKey(ev.x, ev.y, 'paint'), {
             startTime: lastTimeSec,
             duration: 0.26,
             kind: 'paint',
@@ -894,7 +899,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
 
         case 'assembled': {
-          cellAnims.set(cellKey(ev.x, ev.y), {
+          cellAnims.set(animKey(ev.x, ev.y, 'assemble'), {
             startTime: lastTimeSec,
             duration: 0.3,
             kind: 'assemble',
@@ -1029,12 +1034,19 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   }
 
   function getAnimProgress(x: number, y: number, kind?: CellAnim['kind']): number | null {
-    const anim = cellAnims.get(cellKey(x, y));
-    if (!anim) return null;
-    if (kind && anim.kind !== kind) return null;
-    const t = (lastTimeSec - anim.startTime) / anim.duration;
-    if (t < 0 || t > 1) return null;
-    return t;
+    if (kind) {
+      const anim = cellAnims.get(animKey(x, y, kind));
+      if (!anim) return null;
+      const t = (lastTimeSec - anim.startTime) / anim.duration;
+      return t < 0 || t > 1 ? null : t;
+    }
+    const prefix = `${cellKey(x, y)}:`;
+    for (const [k, anim] of cellAnims) {
+      if (!k.startsWith(prefix)) continue;
+      const t = (lastTimeSec - anim.startTime) / anim.duration;
+      if (t >= 0 && t <= 1) return t;
+    }
+    return null;
   }
 
   // --------------------------------------------------------------------------
@@ -1294,22 +1306,22 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           Math.max(1.1, cs * 0.028),
         );
         c.fillStyle = palette.hintStroke;
-        c.font = `700 ${Math.max(8, Math.round(cs * 0.18))}px "SF Mono", "Menlo", monospace`;
+        c.font = `700 ${Math.max(9, Math.round(cs * 0.21))}px "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif`;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         const glyph =
           p.kind === 'splitter'
-            ? 'Y'
+            ? '分'
             : p.kind === 'bridge'
               ? '⌒'
               : p.kind === 'trash'
                 ? '×'
                 : p.mode === 'cutter'
-                  ? 'C'
+                  ? '切'
                   : p.mode === 'painter'
-                    ? 'P'
+                    ? '染'
                     : p.mode === 'assembler'
-                      ? 'A'
+                      ? '装'
                       : '';
         if (glyph) c.fillText(glyph, 0, 0.5);
       }
@@ -2061,13 +2073,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     }
 
     // Miniature target glyph above numeric readout
+    const isMultiOrder = activeOrders.length > 1;
     if (activeOrders.length > 0 && cs >= 34) {
       drawItemGlyphCanvas(
         c,
         activeOrders[0].item,
         0,
-        -cs * 0.085,
-        cs * 0.095,
+        isMultiOrder ? -cs * 0.115 : -cs * 0.085,
+        isMultiOrder ? cs * 0.085 : cs * 0.095,
         theme,
         palette,
         { dx: 0.6, dy: 0.8 },
@@ -2082,7 +2095,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     const text = totalGoal > 0 ? `${totalDone}/${totalGoal}` : '∞';
-    c.fillText(text, 0, cs >= 34 && activeOrders.length > 0 ? cs * 0.115 : 0.5);
+    const textY =
+      cs >= 34 && activeOrders.length > 0 ? (isMultiOrder ? cs * 0.065 : cs * 0.115) : 0.5;
+    c.fillText(text, 0, textY);
+
+    if (isMultiOrder && cs >= 36) {
+      c.fillStyle = palette.inkSecondary;
+      const microSize = Math.max(6.5, Math.round(cs * 0.095));
+      c.font = `600 ${microSize}px "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif`;
+      c.fillText('合计', 0, textY + Math.max(7.5, cs * 0.118));
+    }
 
     // 4 tiny corner rivets on octagonal rim
     const rr = half * 0.72;

@@ -120,9 +120,6 @@ function parsePlacement(raw: unknown): MachinePlacement | null {
     dir: raw.dir as Direction,
   };
 
-  if (typeof raw.locked === 'boolean') {
-    out.locked = raw.locked;
-  }
   if (raw.mode !== undefined) {
     if (typeof raw.mode !== 'string' || !VALID_MODES.has(raw.mode)) return null;
     out.mode = raw.mode as ProcessorMode;

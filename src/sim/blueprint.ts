@@ -7,6 +7,7 @@ import type {
   MachineKind,
   MachinePlacement,
   ProcessorMode,
+  ToolKind,
 } from './types';
 
 export const BLUEPRINT_PREFIX = 'CM1.';
@@ -317,6 +318,22 @@ export function encodeBlueprint(levelId: string, placements: MachinePlacement[])
   return `${BLUEPRINT_PREFIX}${bytesToBase64Url(utf8Encode(json))}`;
 }
 
+function toolKindForPlacement(p: MachinePlacement): ToolKind | null {
+  switch (p.kind) {
+    case 'belt':
+    case 'splitter':
+    case 'bridge':
+    case 'trash':
+    case 'spawner':
+    case 'hub':
+      return p.kind;
+    case 'processor':
+      return p.mode ?? null;
+    case 'obstacle':
+      return null;
+  }
+}
+
 export function decodeBlueprint(code: string, level: LevelDef): DecodeBlueprintResult {
   if (typeof code !== 'string') {
     return { ok: false, error: '蓝图短码必须为字符串' };
@@ -363,6 +380,7 @@ export function decodeBlueprint(code: string, level: LevelDef): DecodeBlueprintR
       lockedCells.add(`${fixed.x},${fixed.y}`);
     }
   }
+  const unlockedTools = new Set<ToolKind>(level.unlockedTools);
 
   const placements: MachinePlacement[] = [];
   let skipped = 0;
@@ -375,6 +393,17 @@ export function decodeBlueprint(code: string, level: LevelDef): DecodeBlueprintR
     if (lockedCells.has(key)) {
       skipped += 1;
       continue;
+    }
+    if (res.placement.kind === 'obstacle') {
+      skipped += 1;
+      continue;
+    }
+    if (!level.isSandbox) {
+      const requiredTool = toolKindForPlacement(res.placement);
+      if (!requiredTool || !unlockedTools.has(requiredTool)) {
+        skipped += 1;
+        continue;
+      }
     }
     placements.push(res.placement);
   }

@@ -104,21 +104,6 @@ function levelCode(level: LevelDef): string {
   return idx >= 0 ? String(idx + 1).padStart(2, '0') : '00';
 }
 
-function stepDirBetween(
-  fx: number,
-  fy: number,
-  tx: number,
-  ty: number,
-): Direction | null {
-  const dx = tx - fx;
-  const dy = ty - fy;
-  if (dx === 0 && dy === 0) return null;
-  if (Math.abs(dx) >= Math.abs(dy)) {
-    return dx > 0 ? 'E' : 'W';
-  }
-  return dy > 0 ? 'S' : 'N';
-}
-
 function isEditableTarget(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
   const tag = el.tagName;
@@ -196,6 +181,7 @@ export function mountGame(root: HTMLElement): GameController {
   let completeTimer: number | null = null;
   let copyResetTimer: number | null = null;
   let lastRenderedOrderKey = '';
+  let lastRejectedCount = 0;
 
   // Sound engine
   const sound = createSoundEngine({ muted });
@@ -282,6 +268,11 @@ export function mountGame(root: HTMLElement): GameController {
   const orderPill = document.createElement('div');
   orderPill.className = 'order-pill';
   orderPill.setAttribute('aria-live', 'polite');
+  const orderChipsWrap = document.createElement('div');
+  orderChipsWrap.className = 'order-chips';
+  const rejectBadgeEl = document.createElement('span');
+  rejectBadgeEl.className = 'reject-badge';
+  rejectBadgeEl.title = '误送工件数';
 
   const controlsSecondary = document.createElement('div');
   controlsSecondary.className = 'controls-secondary';
@@ -365,6 +356,12 @@ export function mountGame(root: HTMLElement): GameController {
   toolDock.className = 'tool-dock instrument-bar';
   toolDock.setAttribute('aria-label', '机械组件工具栏');
 
+  const toolDockScroll = document.createElement('div');
+  toolDockScroll.className = 'tool-dock-scroll';
+
+  const toolDockPinned = document.createElement('div');
+  toolDockPinned.className = 'tool-dock-pinned';
+
   const captionRibbon = document.createElement('div');
   captionRibbon.className = 'caption-ribbon';
 
@@ -442,11 +439,17 @@ export function mountGame(root: HTMLElement): GameController {
   // UI Rendering helpers
   const updateOrderPill = (force = false) => {
     if (currentLevel.isSandbox) {
+      lastRejectedCount = 0;
       const key = 'sandbox';
       if (!force && lastRenderedOrderKey === key) return;
       lastRenderedOrderKey = key;
-      orderPill.innerHTML =
+      rejectBadgeEl.remove();
+      rejectBadgeEl.classList.remove('is-pop');
+      orderChipsWrap.innerHTML =
         `<span class="order-sandbox-label"><span class="order-sandbox-dot"></span>自由沙盒 · 无限搭建</span>`;
+      if (!orderChipsWrap.parentElement) {
+        orderPill.appendChild(orderChipsWrap);
+      }
       return;
     }
 
@@ -458,6 +461,9 @@ export function mountGame(root: HTMLElement): GameController {
     const key = `${theme}|${parts.join(',')}|r:${simState.rejected}`;
     if (!force && lastRenderedOrderKey === key) return;
     lastRenderedOrderKey = key;
+
+    const rejectedIncreased = simState.rejected > lastRejectedCount;
+    lastRejectedCount = simState.rejected;
 
     const chips = simState.orders
       .map((goal) => {
@@ -475,12 +481,25 @@ export function mountGame(root: HTMLElement): GameController {
       })
       .join('');
 
-    const rejectHtml =
-      simState.rejected > 0
-        ? `<span class="reject-badge" title="误送工件数">×${simState.rejected}</span>`
-        : '';
+    orderChipsWrap.innerHTML = chips;
+    if (!orderChipsWrap.parentElement) {
+      orderPill.appendChild(orderChipsWrap);
+    }
 
-    orderPill.innerHTML = `${chips}${rejectHtml}`;
+    if (simState.rejected > 0) {
+      rejectBadgeEl.textContent = `×${simState.rejected}`;
+      if (!rejectBadgeEl.parentElement) {
+        orderPill.appendChild(rejectBadgeEl);
+      }
+      if (rejectedIncreased) {
+        rejectBadgeEl.classList.remove('is-pop');
+        void rejectBadgeEl.offsetWidth;
+        rejectBadgeEl.classList.add('is-pop');
+      }
+    } else {
+      rejectBadgeEl.remove();
+      rejectBadgeEl.classList.remove('is-pop');
+    }
   };
 
   const updateToolbarStates = () => {
@@ -518,7 +537,7 @@ export function mountGame(root: HTMLElement): GameController {
     });
     const dirBadge = toolDock.querySelector<HTMLElement>('[data-dir-badge]');
     if (dirBadge) {
-      dirBadge.textContent = `${DIR_ARROWS[activeDir]} ${activeDir}`;
+      dirBadge.textContent = DIR_ARROWS[activeDir];
     }
 
     // Caption ribbon
@@ -747,8 +766,16 @@ export function mountGame(root: HTMLElement): GameController {
     measureSafePadding();
   };
 
+  const updateDockOverflowFade = () => {
+    const hasMoreRight =
+      toolDockScroll.scrollWidth - toolDockScroll.clientWidth - toolDockScroll.scrollLeft > 2;
+    toolDockScroll.classList.toggle('has-overflow-right', hasMoreRight);
+  };
+
   const renderToolDock = () => {
     toolDock.innerHTML = '';
+    toolDockScroll.innerHTML = '';
+    toolDockPinned.innerHTML = '';
 
     currentLevel.unlockedTools.forEach((tool, idx) => {
       const btn = document.createElement('button');
@@ -764,27 +791,26 @@ export function mountGame(root: HTMLElement): GameController {
         sound.unlock();
         selectTool(tool);
       });
-      toolDock.appendChild(btn);
+      toolDockScroll.appendChild(btn);
     });
 
     const divider = document.createElement('span');
     divider.className = 'dock-divider';
-    toolDock.appendChild(divider);
 
-    // Rotate action button with live cardinal badge
+    // Rotate action button with live arrow badge
     const rotateBtn = document.createElement('button');
     rotateBtn.type = 'button';
     rotateBtn.className = 'tool-btn';
     rotateBtn.title = '顺时针旋转朝向 (R)';
     rotateBtn.innerHTML =
-      `<span class="dir-badge" data-dir-badge>${DIR_ARROWS[activeDir]} ${activeDir}</span>` +
+      `<span class="dir-badge" data-dir-badge>${DIR_ARROWS[activeDir]}</span>` +
       `<span class="tool-btn-icon">${getToolIconSvg('rotate')}</span>` +
       `<span class="tool-btn-label">旋转</span>`;
     rotateBtn.addEventListener('click', () => {
       sound.unlock();
       rotatePlacementDir();
     });
-    toolDock.appendChild(rotateBtn);
+    toolDockPinned.appendChild(rotateBtn);
 
     // Erase toggle button
     const eraseBtn = document.createElement('button');
@@ -800,9 +826,11 @@ export function mountGame(root: HTMLElement): GameController {
       sound.unlock();
       selectTool(activeTool === 'erase' ? 'belt' : 'erase');
     });
-    toolDock.appendChild(eraseBtn);
+    toolDockPinned.appendChild(eraseBtn);
 
+    toolDock.append(toolDockScroll, divider, toolDockPinned);
     updateToolbarStates();
+    updateDockOverflowFade();
   };
 
   const selectTool = (tool: ActiveTool) => {
@@ -1203,6 +1231,7 @@ export function mountGame(root: HTMLElement): GameController {
     }
 
     renderer.clearEffects();
+    lastRejectedCount = simState.rejected;
     renderToolDock();
     renderSubTray();
     updateOrderPill(true);
@@ -1386,6 +1415,7 @@ export function mountGame(root: HTMLElement): GameController {
 
   const onPointerDown = (e: PointerEvent) => {
     if (modal !== 'none') return;
+    if (pointerActive) return;
     sound.unlock();
 
     const cell = getCellFromPointerEvent(e);
@@ -1492,18 +1522,42 @@ export function mountGame(root: HTMLElement): GameController {
     }
 
     if (dragMode === 'belt' && lastCell) {
-      const stepDir = stepDirBetween(lastCell.x, lastCell.y, cell.x, cell.y);
-      if (stepDir) {
-        // Reorient previous unlocked belt toward the drag step so corners form automatically
-        const prev = getMachineAt(simState, lastCell.x, lastCell.y);
-        if (prev && !prev.locked && prev.kind === 'belt' && prev.dir !== stepDir) {
-          ensureStrokeUndo();
-          simState = configureMachine(simState, lastCell.x, lastCell.y, { dir: stepDir });
+      let cx = lastCell.x;
+      let cy = lastCell.y;
+      while (cx !== cell.x || cy !== cell.y) {
+        const dx = cell.x - cx;
+        const dy = cell.y - cy;
+        let nx = cx;
+        let ny = cy;
+        let stepDir: Direction;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          nx += dx > 0 ? 1 : -1;
+          stepDir = dx > 0 ? 'E' : 'W';
+        } else {
+          ny += dy > 0 ? 1 : -1;
+          stepDir = dy > 0 ? 'S' : 'N';
         }
+
+        // Reorient previous unlocked belt unless the target is a locked obstacle or spawner
+        const prev = getMachineAt(simState, cx, cy);
+        const target = getMachineAt(simState, nx, ny);
+        const canReorientInto =
+          !target ||
+          (target.kind !== 'obstacle' &&
+            target.kind !== 'spawner' &&
+            (!target.locked || target.kind === 'hub' || target.kind === 'trash'));
+
+        if (prev && !prev.locked && prev.kind === 'belt' && prev.dir !== stepDir && canReorientInto) {
+          ensureStrokeUndo();
+          simState = configureMachine(simState, cx, cy, { dir: stepDir });
+        }
+
         activeDir = stepDir;
-        updateToolbarStates();
+        placeAt(nx, ny, activeDir);
+        cx = nx;
+        cy = ny;
       }
-      placeAt(cell.x, cell.y, activeDir);
+      updateToolbarStates();
       lastCell = cell;
     }
   };
@@ -1643,6 +1697,7 @@ export function mountGame(root: HTMLElement): GameController {
     }
     renderer.clearEffects();
     sound.playDelete();
+    lastRejectedCount = 0;
     updateOrderPill(true);
     updateToolbarStates();
     showToast('已重置本关');
@@ -1738,6 +1793,8 @@ export function mountGame(root: HTMLElement): GameController {
       return;
     }
 
+    if (modal !== 'none') return;
+
     if (mod && (key === 'z' || key === 'Z')) {
       e.preventDefault();
       sound.unlock();
@@ -1755,8 +1812,6 @@ export function mountGame(root: HTMLElement): GameController {
       redo();
       return;
     }
-
-    if (modal !== 'none') return;
 
     if (key === ' ') {
       e.preventDefault();
@@ -1830,6 +1885,7 @@ export function mountGame(root: HTMLElement): GameController {
     reorderTopBarForViewport();
     renderer.resize();
     measureSafePadding();
+    updateDockOverflowFade();
   };
 
   const resizeObserver =
@@ -1848,6 +1904,7 @@ export function mountGame(root: HTMLElement): GameController {
   canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', onResize);
+  toolDockScroll.addEventListener('scroll', updateDockOverflowFade, { passive: true });
 
   // Initial layout & level load
   reorderTopBarForViewport();
@@ -1912,6 +1969,7 @@ export function mountGame(root: HTMLElement): GameController {
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onResize);
+      toolDockScroll.removeEventListener('scroll', updateDockOverflowFade);
       sound.dispose();
     },
   };

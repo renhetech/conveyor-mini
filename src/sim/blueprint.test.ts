@@ -15,8 +15,9 @@ function toBase64Url(input: string): string {
 }
 
 describe('blueprint codec', () => {
+  const lv1 = getLevelById('lv1')!;
   const lv3 = getLevelById('lv3')!;
-  const lv6 = getLevelById('lv6')!;
+  const sandbox = getLevelById('sandbox')!;
 
   it('round-trips complex placements with prefix CM1. and preserves all fields', () => {
     const placements: MachinePlacement[] = [
@@ -39,11 +40,11 @@ describe('blueprint codec', () => {
       { x: 8, y: 2, kind: 'belt', dir: 'S', locked: true },
     ];
 
-    const code = encodeBlueprint('lv6', placements);
+    const code = encodeBlueprint('sandbox', placements);
     expect(code.startsWith(BLUEPRINT_PREFIX)).toBe(true);
     expect(/^[A-Za-z0-9._-]+$/.test(code)).toBe(true);
 
-    const decoded = decodeBlueprint(`  \n${code}\t `, lv6);
+    const decoded = decodeBlueprint(`  \n${code}\t `, sandbox);
     expect(decoded.ok).toBe(true);
     if (!decoded.ok) return;
     expect(decoded.skipped).toBe(0);
@@ -80,6 +81,40 @@ describe('blueprint codec', () => {
       { x: 2, y: 2, kind: 'belt', dir: 'N' },
       { x: 2, y: 1, kind: 'belt', dir: 'E' },
     ]);
+  });
+
+  it('skips placements not in level.unlockedTools and always disallows obstacles', () => {
+    const placements: MachinePlacement[] = [
+      { x: 2, y: 3, kind: 'belt', dir: 'E' },
+      { x: 2, y: 4, kind: 'splitter', dir: 'E' },
+      { x: 3, y: 4, kind: 'bridge', dir: 'E' },
+      { x: 4, y: 4, kind: 'processor', dir: 'E', mode: 'cutter' },
+      { x: 5, y: 4, kind: 'processor', dir: 'E', mode: 'painter', paintColor: 'teal' },
+      { x: 6, y: 4, kind: 'processor', dir: 'E', mode: 'assembler' },
+      { x: 7, y: 4, kind: 'processor', dir: 'E' }, // missing mode
+      { x: 2, y: 5, kind: 'trash', dir: 'E' },
+      { x: 3, y: 5, kind: 'spawner', dir: 'E' },
+      { x: 4, y: 5, kind: 'hub', dir: 'W' },
+      { x: 5, y: 5, kind: 'obstacle', dir: 'N' },
+    ];
+
+    const lv1Code = encodeBlueprint(lv1.id, placements);
+    const lv1Res = decodeBlueprint(lv1Code, lv1);
+    expect(lv1Res.ok).toBe(true);
+    if (!lv1Res.ok) return;
+    expect(lv1Res.skipped).toBe(10);
+    expect(lv1Res.placements).toEqual([{ x: 2, y: 3, kind: 'belt', dir: 'E' }]);
+
+    // Sandbox allows all player tools, but still disallows obstacle
+    const sbCode = encodeBlueprint(sandbox.id, [
+      { x: 1, y: 1, kind: 'spawner', dir: 'E' },
+      { x: 2, y: 1, kind: 'obstacle', dir: 'N' },
+    ]);
+    const sbRes = decodeBlueprint(sbCode, sandbox);
+    expect(sbRes.ok).toBe(true);
+    if (!sbRes.ok) return;
+    expect(sbRes.skipped).toBe(1);
+    expect(sbRes.placements).toEqual([{ x: 1, y: 1, kind: 'spawner', dir: 'E' }]);
   });
 
   it('rejects invalid prefix, corrupt base64, invalid JSON, and wrong schema without throwing', () => {
