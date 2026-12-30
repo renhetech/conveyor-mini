@@ -1,9 +1,13 @@
-<view class="app theme-{{theme}}" style="background-color: {{paperBg}};">
+<view
+  class="app theme-{{theme}} {{isCompact ? 'is-compact' : ''}} {{isNarrow ? 'is-narrow' : ''}} {{isUltraNarrow ? 'is-ultra-narrow' : ''}}"
+  style="width: {{winW}}px; height: {{winH}}px; background-color: {{paperBg}};"
+>
   <!-- Full-viewport procedural drafting canvas -->
   <canvas
     type="2d"
     id="board"
     class="board-canvas"
+    style="width: {{winW}}px; height: {{winH}}px;"
     disable-scroll="true"
     bindtouchstart="onCanvasTouchStart"
     bindtouchmove="onCanvasTouchMove"
@@ -11,10 +15,13 @@
     bindtouchcancel="onCanvasTouchCancel"
   ></canvas>
 
-  <!-- Top Braun × Swiss Drafting Instrument HUD -->
+  <!-- Top Braun × Swiss Drafting Instrument HUD (2 slim rows) -->
   <view class="hud-top" style="top: {{safeTop}}px;">
-    <!-- Row 1: Brand + Level Switcher (kept strictly left of WeChat native capsule) -->
-    <view class="hud-row-brand" style="min-height: {{capsuleHeight}}px; padding-right: {{capsuleRightPad}}px;">
+    <!-- Row 1: Brand + Level Switcher (strictly left of WeChat native capsule) -->
+    <view
+      class="hud-row-brand"
+      style="height: {{capsuleHeight}}px; min-height: {{capsuleHeight}}px; padding-right: {{capsuleRightPad}}px;"
+    >
       <view class="brand-pill">
         <view class="brand-emblem">
           <view class="brand-dial-dot"></view>
@@ -24,15 +31,22 @@
         <text class="brand-title">发条工坊</text>
       </view>
 
-      <button class="level-btn" hover-class="btn-pressed" bindtap="openLevelModal">
+      <view
+        class="level-btn"
+        hover-class="btn-pressed"
+        hover-stay-time="60"
+        role="button"
+        aria-label="选择关卡"
+        bindtap="openLevelModal"
+      >
         <text class="level-code tabular">{{levelCode}}</text>
         <text class="level-name">{{levelTitle}}</text>
         <text class="level-caret">▾</text>
-      </button>
+      </view>
     </view>
 
-    <!-- Row 2: Action Controls + Order Progress -->
-    <view class="hud-capsule">
+    <!-- Row 2: Slim frosted drafting capsule (Orders left + Controls right) -->
+    <view class="hud-bar">
       <view class="hud-orders">
         <block wx:if="{{isSandbox}}">
           <view class="order-chip sandbox-chip">
@@ -82,55 +96,89 @@
         </block>
       </view>
 
-      <view class="hud-tick tabular">T{{tickDisplay}}</view>
-    </view>
-
-    <view class="hud-controls">
-      <button
-        class="ctrl-btn ctrl-play {{isRunning ? 'ctrl-active' : ''}}"
-        hover-class="btn-pressed"
-        bindtap="toggleRun"
-        aria-label="运行或暂停"
-      >
-        <text>{{isRunning ? '❚❚' : '▶'}}</text>
-      </button>
-      <button class="ctrl-btn" hover-class="btn-pressed" bindtap="stepOnce" aria-label="单步">
-        <text>⇥</text>
-      </button>
-      <button class="ctrl-btn ctrl-speed tabular" hover-class="btn-pressed" bindtap="toggleSpeed">
-        <text>{{speed}}×</text>
-      </button>
-      <view class="ctrl-divider"></view>
-      <button
-        class="ctrl-btn {{canUndo ? '' : 'ctrl-disabled'}}"
-        hover-class="btn-pressed"
-        bindtap="undo"
-        aria-label="撤回"
-      >
-        <text>↶</text>
-      </button>
-      <button
-        class="ctrl-btn {{showHint ? 'ctrl-active' : ''}}"
-        hover-class="btn-pressed"
-        bindtap="toggleHint"
-        aria-label="提示"
-      >
-        <text>?</text>
-      </button>
-      <button class="ctrl-btn" hover-class="btn-pressed" bindtap="toggleTheme" aria-label="切换主题">
-        <text>{{theme === 'blueprint' ? '☀' : '☾'}}</text>
-      </button>
-      <button
-        class="ctrl-btn {{muted ? 'ctrl-muted' : ''}}"
-        hover-class="btn-pressed"
-        bindtap="toggleMute"
-        aria-label="静音"
-      >
-        <text>{{muted ? '✕' : '♪'}}</text>
-      </button>
-      <button class="ctrl-btn" hover-class="btn-pressed" bindtap="resetLevel" aria-label="重置">
-        <text>↺</text>
-      </button>
+      <view class="hud-controls">
+        <view
+          class="ctrl-btn ctrl-play {{isRunning ? 'ctrl-active' : ''}}"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="toggleRun"
+          aria-label="运行或暂停"
+        >
+          <text>{{isRunning ? '❚❚' : '▶'}}</text>
+        </view>
+        <view
+          class="ctrl-btn"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="stepOnce"
+          aria-label="单步"
+        >
+          <text>⇥</text>
+        </view>
+        <view
+          class="ctrl-btn ctrl-speed tabular"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="toggleSpeed"
+          aria-label="切换速度"
+        >
+          <text>{{speed}}×</text>
+        </view>
+        <view class="ctrl-divider"></view>
+        <view
+          class="ctrl-btn {{canUndo ? '' : 'ctrl-disabled'}}"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="undo"
+          aria-label="撤回"
+        >
+          <text>↶</text>
+        </view>
+        <view
+          class="ctrl-btn {{showHint ? 'ctrl-active' : ''}}"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="toggleHint"
+          aria-label="提示"
+        >
+          <text>?</text>
+        </view>
+        <view
+          class="ctrl-btn"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="toggleTheme"
+          aria-label="切换主题"
+        >
+          <text>{{theme === 'blueprint' ? '☀' : '☾'}}</text>
+        </view>
+        <view
+          class="ctrl-btn {{muted ? 'ctrl-muted' : ''}}"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="toggleMute"
+          aria-label="静音"
+        >
+          <text>{{muted ? '✕' : '♪'}}</text>
+        </view>
+        <view
+          class="ctrl-btn"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="resetLevel"
+          aria-label="重置"
+        >
+          <text>↺</text>
+        </view>
+      </view>
     </view>
   </view>
 
@@ -140,57 +188,79 @@
     <view wx:if="{{showSubTray}}" class="sub-tray">
       <block wx:if="{{activeTool === 'painter'}}">
         <text class="sub-label">色釉</text>
-        <button
+        <view
           wx:for="{{paintOptions}}"
           wx:key="id"
           class="swatch-btn {{activePaintColor === item.id ? 'swatch-active' : ''}}"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="{{item.label}}"
           data-color="{{item.id}}"
           bindtap="selectPaintColor"
         >
           <view class="swatch-dot" style="background: {{item.hex}};"></view>
-        </button>
+        </view>
       </block>
 
       <block wx:elif="{{activeTool === 'splitter'}}">
         <text class="sub-label">策略</text>
-        <button class="sub-pill" hover-class="btn-pressed" bindtap="cycleSplitterPreset">
+        <view
+          class="sub-pill"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="切换分流策略"
+          bindtap="cycleSplitterPreset"
+        >
           <text>{{splitterLabel}} ↻</text>
-        </button>
+        </view>
       </block>
 
       <block wx:elif="{{activeTool === 'spawner'}}">
         <text class="sub-label">原料</text>
-        <button
+        <view
           wx:for="{{shapeOptions}}"
           wx:key="id"
           class="sub-chip {{activeSpawnShape === item.id ? 'sub-chip-active' : ''}}"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="{{item.label}}"
           data-shape="{{item.id}}"
           bindtap="selectSpawnShape"
         >
           <text>{{item.label}}</text>
-        </button>
+        </view>
         <view class="sub-sep"></view>
-        <button
+        <view
           wx:for="{{paintOptions}}"
           wx:key="id"
           class="swatch-btn {{activeSpawnColor === item.id ? 'swatch-active' : ''}}"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="{{item.label}}"
           data-color="{{item.id}}"
           bindtap="selectSpawnColor"
         >
           <view class="swatch-dot" style="background: {{item.hex}};"></view>
-        </button>
+        </view>
       </block>
     </view>
 
     <!-- Main Drafting Tool Dock -->
-    <view class="dock-shell">
+    <view class="dock-shell {{dockSizeClass}}">
       <scroll-view class="dock-scroll" scroll-x="true" enhanced="true" show-scrollbar="false">
         <view class="dock-tools">
-          <button
+          <view
             wx:for="{{toolItems}}"
             wx:key="id"
             class="tool-btn {{activeTool === item.id ? 'tool-active' : ''}}"
             hover-class="btn-pressed"
+            hover-stay-time="60"
+            role="button"
+            aria-label="{{item.label}}"
             data-tool="{{item.id}}"
             bindtap="selectTool"
           >
@@ -226,21 +296,31 @@
               </view>
             </view>
             <text class="tool-label">{{item.label}}</text>
-          </button>
+          </view>
         </view>
       </scroll-view>
 
       <view class="dock-pinned">
         <view class="dock-sep"></view>
-        <button class="tool-btn tool-rotate" hover-class="btn-pressed" bindtap="rotateDir">
+        <view
+          class="tool-btn tool-rotate"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="旋转"
+          bindtap="rotateDir"
+        >
           <view class="tool-icon">
             <text class="dir-arrow">{{dirArrow}}</text>
           </view>
           <text class="tool-label">旋转</text>
-        </button>
-        <button
+        </view>
+        <view
           class="tool-btn {{activeTool === 'erase' ? 'tool-erase-active' : ''}}"
           hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="拆除"
           data-tool="erase"
           bindtap="selectTool"
         >
@@ -248,13 +328,17 @@
             <text class="erase-glyph">⌫</text>
           </view>
           <text class="tool-label">拆除</text>
-        </button>
+        </view>
       </view>
     </view>
 
-    <!-- Single-line Hint / Toast Caption -->
+    <!-- Quiet Wrapping Hint / Tick / Toast Caption -->
     <view class="hint-bar">
-      <text class="hint-text {{toastText ? 'hint-toast' : ''}}">{{toastText || hintText}}</text>
+      <text wx:if="{{toastText}}" class="hint-text hint-toast">{{toastText}}</text>
+      <text wx:else class="hint-text">
+        <text class="hint-tick tabular">T{{tickDisplay}}</text>
+        <text> · {{hintText}}</text>
+      </text>
     </view>
   </view>
 
@@ -266,17 +350,27 @@
           <text class="modal-kicker tabular">CONVEYOR MINI</text>
           <text class="modal-title">选择图纸</text>
         </view>
-        <button class="modal-close" hover-class="btn-pressed" bindtap="closeModal">
+        <view
+          class="modal-close"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="关闭"
+          bindtap="closeModal"
+        >
           <text>✕</text>
-        </button>
+        </view>
       </view>
 
       <scroll-view class="level-list" scroll-y="true">
-        <button
+        <view
           wx:for="{{levelCards}}"
           wx:key="id"
           class="level-row {{item.active ? 'level-row-active' : ''}}"
           hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          aria-label="{{item.title}}"
           data-id="{{item.id}}"
           bindtap="chooseLevel"
         >
@@ -290,7 +384,7 @@
             </view>
             <text class="level-row-sub">{{item.subtitle}}</text>
           </view>
-        </button>
+        </view>
       </scroll-view>
     </view>
   </view>
@@ -321,12 +415,24 @@
       </view>
 
       <view class="complete-actions">
-        <button class="btn-secondary" hover-class="btn-pressed" bindtap="dismissComplete">
+        <view
+          class="btn-secondary"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="dismissComplete"
+        >
           <text>继续调整</text>
-        </button>
-        <button class="btn-primary" hover-class="btn-pressed" bindtap="goNextLevel">
+        </view>
+        <view
+          class="btn-primary"
+          hover-class="btn-pressed"
+          hover-stay-time="60"
+          role="button"
+          bindtap="goNextLevel"
+        >
           <text>{{hasNextLevel ? '下一关' : '自由工坊'}}</text>
-        </button>
+        </view>
       </view>
     </view>
   </view>

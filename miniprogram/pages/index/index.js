@@ -95,21 +95,23 @@ function levelCode(level) {
   return idx >= 0 ? String(idx + 1).padStart(2, '0') : '00';
 }
 
-function measureViewport() {
-  let windowWidth = 390;
-  let windowHeight = 844;
+function measureViewport(sizeOverride) {
+  let windowWidth = (sizeOverride && sizeOverride.windowWidth) || 390;
+  let windowHeight = (sizeOverride && sizeOverride.windowHeight) || 844;
   let pixelRatio = 2;
   let safeTop = 44;
   let safeBottom = 16;
   let capsuleHeight = 32;
-  let capsuleRightPad = 98;
+  let capsuleRightPad = 96;
+  let capsuleAvailW = Math.max(120, windowWidth - 20 - capsuleRightPad);
 
   try {
     const winInfo =
       typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync();
     if (winInfo) {
-      windowWidth = winInfo.windowWidth || windowWidth;
-      windowHeight = winInfo.windowHeight || windowHeight;
+      windowWidth = (sizeOverride && sizeOverride.windowWidth) || winInfo.windowWidth || windowWidth;
+      windowHeight =
+        (sizeOverride && sizeOverride.windowHeight) || winInfo.windowHeight || windowHeight;
       pixelRatio = winInfo.pixelRatio || pixelRatio;
       const sa = winInfo.safeArea;
       if (sa) {
@@ -129,10 +131,26 @@ function measureViewport() {
         capsuleHeight = rect.height;
         // 10px outer HUD right offset + 8px breathing room left of native capsule
         capsuleRightPad = Math.max(88, Math.round(windowWidth - rect.left - 10 + 8));
+        capsuleAvailW = Math.max(120, Math.round(rect.left - 10 - 8));
       }
     }
   } catch (_err) {
     // Keep conservative fallback padding
+    capsuleAvailW = Math.max(120, windowWidth - 20 - capsuleRightPad);
+  }
+
+  const isCompact = capsuleAvailW < 230;
+  const isNarrow = windowWidth <= 385;
+  const isUltraNarrow = windowWidth < 360;
+  let dockSizeClass = 'dock-lg';
+  if (windowWidth <= 368) {
+    dockSizeClass = 'dock-xs';
+  } else if (windowWidth <= 385) {
+    dockSizeClass = 'dock-sm';
+  } else if (windowWidth <= 410) {
+    dockSizeClass = 'dock-md';
+  } else if (windowWidth <= 424) {
+    dockSizeClass = 'dock-md-lg';
   }
 
   return {
@@ -143,6 +161,11 @@ function measureViewport() {
     safeBottom,
     capsuleHeight,
     capsuleRightPad,
+    capsuleAvailW,
+    isCompact,
+    isNarrow,
+    isUltraNarrow,
+    dockSizeClass,
   };
 }
 
@@ -150,10 +173,16 @@ Page({
   data: {
     theme: 'archival',
     paperBg: '#F3EDE2',
+    winW: 390,
+    winH: 844,
     safeTop: 44,
     safeBottom: 16,
     capsuleHeight: 32,
-    capsuleRightPad: 98,
+    capsuleRightPad: 96,
+    isCompact: false,
+    isNarrow: false,
+    isUltraNarrow: false,
+    dockSizeClass: 'dock-md',
 
     levelId: 'lv1',
     levelCode: '01',
@@ -228,6 +257,10 @@ Page({
     this._lastFrameMs = 0;
     this._rafId = null;
     this._canvas = null;
+    this._canvasLeft = 0;
+    this._canvasTop = 0;
+    this._hudInsets = null;
+    this._lastHudKey = '';
     this._renderer = null;
     this._completeTimer = null;
     this._toastTimer = null;
@@ -258,10 +291,16 @@ Page({
     this.setData({
       theme: this._theme,
       paperBg: core.getThemePalette(this._theme).bgPaper,
+      winW: this._viewport.windowWidth,
+      winH: this._viewport.windowHeight,
       safeTop: this._viewport.safeTop,
       safeBottom: this._viewport.safeBottom,
       capsuleHeight: this._viewport.capsuleHeight,
       capsuleRightPad: this._viewport.capsuleRightPad,
+      isCompact: this._viewport.isCompact,
+      isNarrow: this._viewport.isNarrow,
+      isUltraNarrow: this._viewport.isUltraNarrow,
+      dockSizeClass: this._viewport.dockSizeClass,
       muted: this._muted,
     });
 
@@ -271,6 +310,28 @@ Page({
 
   onReady() {
     this.initCanvas();
+  },
+
+  onResize(res) {
+    const vp = measureViewport(res && res.size);
+    this._viewport = vp;
+    this.setData({
+      winW: vp.windowWidth,
+      winH: vp.windowHeight,
+      safeTop: vp.safeTop,
+      safeBottom: vp.safeBottom,
+      capsuleHeight: vp.capsuleHeight,
+      capsuleRightPad: vp.capsuleRightPad,
+      isCompact: vp.isCompact,
+      isNarrow: vp.isNarrow,
+      isUltraNarrow: vp.isUltraNarrow,
+      dockSizeClass: vp.dockSizeClass,
+    });
+    if (this._renderer) {
+      this._renderer.setViewport(vp.windowWidth, vp.windowHeight, vp.pixelRatio);
+      this.renderFrame(0);
+    }
+    this.scheduleHudMeasure();
   },
 
   onUnload() {
@@ -308,18 +369,20 @@ Page({
     const query = wx.createSelectorQuery().in(this);
     query
       .select('#board')
-      .fields({ node: true, size: true })
+      .fields({ node: true, size: true, rect: true })
       .exec((res) => {
         const entry = res && res[0];
         if (!entry || !entry.node) {
           return;
         }
         const canvas = entry.node;
-        const w = entry.width || this._viewport.windowWidth;
-        const h = entry.height || this._viewport.windowHeight;
+        const w = this._viewport.windowWidth || entry.width;
+        const h = this._viewport.windowHeight || entry.height;
         const dpr = this._viewport.pixelRatio;
 
         this._canvas = canvas;
+        this._canvasLeft = typeof entry.left === 'number' ? entry.left : 0;
+        this._canvasTop = typeof entry.top === 'number' ? entry.top : 0;
         this._renderer = core.createRenderer(canvas, {
           width: w,
           height: h,
@@ -338,7 +401,58 @@ Page({
 
         this.renderFrame(0);
         this.startLoop();
+        this.measureHudInsets();
       });
+  },
+
+  scheduleHudMeasure() {
+    if (typeof wx.nextTick === 'function') {
+      wx.nextTick(() => this.measureHudInsets());
+    } else {
+      setTimeout(() => this.measureHudInsets(), 0);
+    }
+  },
+
+  measureHudInsets() {
+    if (typeof wx.createSelectorQuery !== 'function') return;
+    const query = wx.createSelectorQuery().in(this);
+    query.select('#board').boundingClientRect();
+    query.select('.hud-top').boundingClientRect();
+    query.select('.hud-bottom').boundingClientRect();
+    query.exec((res) => {
+      if (!res) return;
+      const boardRect = res[0];
+      const topRect = res[1];
+      const botRect = res[2];
+      const h = this._viewport.windowHeight || 844;
+
+      if (boardRect) {
+        if (typeof boardRect.left === 'number') this._canvasLeft = boardRect.left;
+        if (typeof boardRect.top === 'number') this._canvasTop = boardRect.top;
+      }
+
+      const fallback = this.estimateSafePadding();
+      let top = fallback.top;
+      let bottom = fallback.bottom;
+
+      if (topRect && topRect.height > 0 && topRect.bottom > 0 && topRect.bottom < h * 0.5) {
+        top = Math.ceil(topRect.bottom + 8);
+      }
+      if (botRect && botRect.height > 0 && botRect.height < h * 0.5) {
+        const fromBottom = typeof botRect.top === 'number' ? h - botRect.top : botRect.height;
+        bottom = Math.ceil(Math.max(botRect.height, fromBottom) + 8);
+      }
+
+      const prev = this._hudInsets;
+      this._hudInsets = { top, bottom };
+      if (
+        (!prev || Math.abs(prev.top - top) > 0.5 || Math.abs(prev.bottom - bottom) > 0.5) &&
+        this._renderer &&
+        !this._isRunning
+      ) {
+        this.renderFrame(0);
+      }
+    });
   },
 
   startLoop() {
@@ -377,23 +491,33 @@ Page({
     this._rafId = null;
   },
 
-  computeSafePadding() {
+  estimateSafePadding() {
     const top =
       this._viewport.safeTop +
       this._viewport.capsuleHeight +
       5 + // gap
-      28 + // order strip
-      5 + // gap
-      32 + // controls row
+      (this._viewport.isUltraNarrow ? 58 : 34) + // single slim row (or wrapped on <360px)
       10; // breathing room
     const hasSubTray = this.isSubTrayVisible();
     const bottom =
       this._viewport.safeBottom +
-      54 + // dock height
-      18 + // hint line
+      52 + // dock height
+      28 + // wrapping hint line
       (hasSubTray ? 40 : 0) +
       10;
     return { top, right: 12, bottom, left: 12 };
+  },
+
+  computeSafePadding() {
+    if (this._hudInsets) {
+      return {
+        top: this._hudInsets.top,
+        right: 12,
+        bottom: this._hudInsets.bottom,
+        left: 12,
+      };
+    }
+    return this.estimateSafePadding();
   },
 
   renderFrame(alpha) {
@@ -487,6 +611,10 @@ Page({
     const splitterPreset = SPLITTER_CYCLE[this._activeSplitterIdx] || SPLITTER_CYCLE[0];
     const tickStr = String(this._simState.tick).padStart(2, '0');
 
+    const orderBadges = this.buildOrderBadges();
+    const showSubTray = this.isSubTrayVisible();
+    const hudKey = `${this._level.id}|${showSubTray ? 1 : 0}|${orderBadges.length}`;
+
     this.setData({
       theme: this._theme,
       paperBg: core.getThemePalette(this._theme).bgPaper,
@@ -495,7 +623,7 @@ Page({
       levelTitle: this._level.title,
       isSandbox: Boolean(this._level.isSandbox),
       producedCount: this._simState.produced,
-      orderBadges: this.buildOrderBadges(),
+      orderBadges,
       tickDisplay: tickStr,
       isRunning: this._isRunning,
       speed: this._speed,
@@ -509,11 +637,16 @@ Page({
       activeSpawnColor: this._activeSpawnColor,
       splitterLabel: splitterPreset.label,
       dirArrow: DIR_ARROWS[this._activeDir] || '→',
-      showSubTray: this.isSubTrayVisible(),
+      showSubTray,
       toolItems,
       paintOptions,
       hintText: this._level.hint,
     });
+
+    if (hudKey !== this._lastHudKey) {
+      this._lastHudKey = hudKey;
+      this.scheduleHudMeasure();
+    }
   },
 
   syncLevelCards() {
@@ -565,11 +698,17 @@ Page({
     }
 
     if (hudDirty || this._simState.tick % 2 === 0) {
+      const orderBadges = this.buildOrderBadges();
       this.setData({
-        orderBadges: this.buildOrderBadges(),
+        orderBadges,
         producedCount: this._simState.produced,
         tickDisplay: String(this._simState.tick).padStart(2, '0'),
       });
+      const hudKey = `${this._level.id}|${this.isSubTrayVisible() ? 1 : 0}|${orderBadges.length}`;
+      if (hudKey !== this._lastHudKey) {
+        this._lastHudKey = hudKey;
+        this.scheduleHudMeasure();
+      }
     }
   },
 
@@ -730,8 +869,18 @@ Page({
     if (!this._renderer) return null;
     const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
     if (!touch) return null;
-    const tx = typeof touch.x === 'number' ? touch.x : touch.clientX;
-    const ty = typeof touch.y === 'number' ? touch.y : touch.clientY;
+    const tx =
+      typeof touch.x === 'number'
+        ? touch.x
+        : typeof touch.clientX === 'number'
+          ? touch.clientX - (this._canvasLeft || 0)
+          : null;
+    const ty =
+      typeof touch.y === 'number'
+        ? touch.y
+        : typeof touch.clientY === 'number'
+          ? touch.clientY - (this._canvasTop || 0)
+          : null;
     if (typeof tx !== 'number' || typeof ty !== 'number') return null;
     return core.screenToGrid(this._renderer.getLayout(), tx, ty);
   },

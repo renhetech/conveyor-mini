@@ -741,7 +741,13 @@ export function createRenderer(canvas: HTMLCanvasElement, options?: RendererOpti
     const h = Math.max(1, rawH);
     const nextDpr = Math.min(2.5, Math.max(1, rawDpr));
 
-    if (w !== cssW || h !== cssH || nextDpr !== dpr || canvas.width !== Math.round(w * nextDpr)) {
+    if (
+      w !== cssW ||
+      h !== cssH ||
+      nextDpr !== dpr ||
+      canvas.width !== Math.round(w * nextDpr) ||
+      canvas.height !== Math.round(h * nextDpr)
+    ) {
       cssW = w;
       cssH = h;
       dpr = nextDpr;
