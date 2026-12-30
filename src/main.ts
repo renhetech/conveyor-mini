@@ -8,3 +8,11 @@ if (!app) {
 }
 
 mountGame(app);
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+      // Offline registration failed silently; app continues running normally.
+    });
+  });
+}

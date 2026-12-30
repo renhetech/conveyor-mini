@@ -1,0 +1,21 @@
+{
+  "name": "发条工坊 · Conveyor Mini",
+  "short_name": "发条工坊",
+  "description": "博朗工业制图与瑞士精密钟表风格的离线传送带自动化益智工坊",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3EDE2",
+  "theme_color": "#F3EDE2",
+  "categories": ["games", "puzzle"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
